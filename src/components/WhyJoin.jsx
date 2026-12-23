@@ -223,8 +223,8 @@ export const WhyJoin = () => {
           alignItems: 'start'
         }} className="why-join-grid">
 
-          {/* Left Column: Pinned Sticky Title & Subtitle */}
-          <div style={{ position: 'sticky', top: '120px', alignSelf: 'start' }}>
+          {/* Left Column: Pinned Sticky Title & Subtitle (unpinned on phones) */}
+          <div className="why-join-intro" style={{ position: 'sticky', top: '120px', alignSelf: 'start' }}>
             <h2 style={{
               fontSize: 'clamp(2rem, 3.5vw, 2.75rem)',
               fontWeight: '900',
@@ -443,6 +443,12 @@ export const WhyJoin = () => {
           }
           .why-join-card-gap {
             display: none !important;
+          }
+          /* A pinned intro cannot work beside a scrolling list: the cards
+             would ride over the paragraph and cut it mid-sentence. */
+          .why-join-intro {
+            position: static !important;
+            top: auto !important;
           }
         }
       `}</style>
