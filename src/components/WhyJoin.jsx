@@ -1,10 +1,19 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
+// Settle motion for the card stack: a card arrives slightly tilted and shrunk,
+// then eases into its resting position while its photo drifts (parallax).
+// No dependency: scroll position drives the progress, rAF throttles the writes.
+const SETTLE_TILT = 2.4;      // degrees at the far end of the approach
+const SETTLE_SCALE = 0.045;   // how much smaller the card starts
+const IMAGE_DRIFT = 9;        // px the photo drifts while the card travels
+const IMAGE_ZOOM = 0.16;      // extra crop while moving, so the drift has room
+
 export const WhyJoin = () => {
   const navigate = useNavigate();
+  const cardRefs = useRef([]);
 
   const cards = [
     {
@@ -63,6 +72,111 @@ export const WhyJoin = () => {
       path: '/explore'
     }
   ];
+
+  useEffect(() => {
+    const cards = cardRefs.current.filter(Boolean);
+    if (cards.length === 0) return undefined;
+
+    const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mobileQuery = window.matchMedia('(max-width: 860px)');
+    let pinnedTops = [];
+    let frameId = 0;
+
+    const photoOf = (el) => el.querySelector('.why-join-card-img');
+
+    const rest = (el) => {
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+      const photo = photoOf(el);
+      if (photo) {
+        photo.style.removeProperty('--why-img-shift');
+        photo.style.removeProperty('--why-img-zoom');
+      }
+    };
+
+    // Sticky tops are static per layout, so read them once instead of every frame.
+    const measure = () => {
+      pinnedTops = cards.map((el, idx) => {
+        const top = parseFloat(window.getComputedStyle(el).top);
+        return Number.isFinite(top) ? top : 110 + idx * 96;
+      });
+    };
+
+    const paint = () => {
+      frameId = 0;
+      const viewport = window.innerHeight;
+      const stacked = !mobileQuery.matches;
+      // Where a card counts as "arrived", and how far out it starts from.
+      const arrival = viewport * 0.32;
+      const travel = stacked
+        ? Math.min(Math.max(viewport * 0.55, 300), 640)
+        : Math.max(viewport * 0.55, 260);
+      const tilt = stacked ? SETTLE_TILT : SETTLE_TILT * 0.65;
+      const shrink = stacked ? SETTLE_SCALE : SETTLE_SCALE * 0.7;
+
+      cards.forEach((el, idx) => {
+        const target = stacked ? pinnedTops[idx] : arrival;
+        const raw = 1 - (el.getBoundingClientRect().top - target) / travel;
+        const clamped = Math.min(1, Math.max(0, raw));
+        const eased = 1 - Math.pow(1 - clamped, 3);
+
+        if (eased > 0.995) {
+          // Fully settled: drop the transform so the text stays crisp.
+          rest(el);
+          return;
+        }
+
+        const away = 1 - eased;
+        el.style.transformOrigin = '50% 85%';
+        el.style.transform = `rotate(${(away * -tilt).toFixed(2)}deg) scale(${(1 - away * shrink).toFixed(4)})`;
+        const photo = photoOf(el);
+        if (photo) {
+          photo.style.setProperty('--why-img-shift', `${(away * IMAGE_DRIFT).toFixed(2)}px`);
+          photo.style.setProperty('--why-img-zoom', (1 + away * IMAGE_ZOOM).toFixed(4));
+        }
+      });
+    };
+
+    const schedule = () => {
+      if (!frameId) frameId = requestAnimationFrame(paint);
+    };
+
+    const onResize = () => {
+      measure();
+      schedule();
+    };
+
+    const detach = () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', onResize);
+    };
+
+    const sync = () => {
+      detach();
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      cards.forEach(rest);
+      if (reduceQuery.matches) return;
+      measure();
+      paint();
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', onResize);
+    };
+
+    sync();
+    reduceQuery.addEventListener('change', sync);
+    mobileQuery.addEventListener('change', sync);
+
+    return () => {
+      detach();
+      if (frameId) cancelAnimationFrame(frameId);
+      reduceQuery.removeEventListener('change', sync);
+      mobileQuery.removeEventListener('change', sync);
+      cards.forEach(rest);
+    };
+  }, []);
 
   return (
     <section style={{
@@ -161,6 +275,7 @@ export const WhyJoin = () => {
             {cards.map((card, idx) => (
               <React.Fragment key={idx}>
               <div
+                ref={(el) => { cardRefs.current[idx] = el; }}
                 className="why-join-card"
                 style={{
                   position: 'sticky',
@@ -293,13 +408,23 @@ export const WhyJoin = () => {
       </div>
 
       <style>{`
+        /* Parallax: the scroll handler writes --why-img-shift / --why-img-zoom,
+           so the photo drifts and crops in slightly while its card travels,
+           then lands back at its normal crop. At rest both are neutral, which
+           keeps the resting image exactly as before. */
         .why-join-card-img {
-          transition: transform 500ms ease-out;
+          translate: 0 var(--why-img-shift, 0px);
+          scale: var(--why-img-zoom, 1);
           transform: scale(1);
-          will-change: transform;
+          transition: transform 500ms ease-out;
         }
         .why-join-card-img:hover {
           transform: scale(1.1);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .why-join-card-img {
+            transition: none;
+          }
         }
         @media (max-width: 860px) {
           .why-join-grid {
