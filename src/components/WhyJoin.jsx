@@ -159,19 +159,18 @@ export const WhyJoin = () => {
           {/* Right Column: Sticky Stacking Cards */}
           <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }} className="why-join-cards-column">
             {cards.map((card, idx) => (
+              <React.Fragment key={idx}>
               <div
-                key={idx}
                 className="why-join-card"
                 style={{
                   position: 'sticky',
-                  top: `calc(110px + ${idx * 85}px)`,
+                  top: `calc(110px + ${idx * 96}px)`,
                   zIndex: idx + 1,
                   backgroundColor: '#FFFFFF',
                   color: '#111827',
                   borderRadius: '1.25rem',
                   padding: '1.75rem 2rem 2rem 2rem',
                   boxShadow: '0 -8px 30px rgba(0, 0, 0, 0.07), 0 20px 45px rgba(0, 0, 0, 0.1)',
-                  marginBottom: idx === cards.length - 1 ? '0' : '40vh',
                   cursor: 'pointer',
                   border: '1px solid #E2E8F0',
                   borderTop: '3px solid #E11D48',
@@ -280,6 +279,14 @@ export const WhyJoin = () => {
                   <ArrowRight size={20} />
                 </motion.div>
               </div>
+              {idx < cards.length - 1 && (
+                <div
+                  className="why-join-card-gap"
+                  aria-hidden="true"
+                  style={{ height: '40vh', flexShrink: 0 }}
+                />
+              )}
+              </React.Fragment>
             ))}
           </div>
         </div>
@@ -301,6 +308,16 @@ export const WhyJoin = () => {
           }
           .why-join-card-body {
             grid-template-columns: 1fr !important;
+          }
+          /* Below tablet the deck cannot work: a wrapped title is taller than
+             any fixed peek, and five pinned cards do not fit the screen. */
+          .why-join-card {
+            position: static !important;
+            top: auto !important;
+            margin-bottom: 1.25rem !important;
+          }
+          .why-join-card-gap {
+            display: none !important;
           }
         }
       `}</style>
